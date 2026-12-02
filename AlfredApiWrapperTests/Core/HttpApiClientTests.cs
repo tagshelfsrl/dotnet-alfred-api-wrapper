@@ -177,6 +177,7 @@ public class HttpApiClientTests
         Assert.Equal(HttpStatusCode.NotFound, ex.StatusCode);
         Assert.Null(ex.Error);
         Assert.Null(ex.ErrorMessage);
+        Assert.Equal(string.Empty, ex.ResponseContent);
     }
 
     [Fact]
@@ -227,6 +228,21 @@ public class HttpApiClientTests
 
         Assert.Null(result);
         Assert.Equal(HttpMethod.Delete, handler.LastRequest!.Method);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_NoContent_ReturnsDefaultForValueType()
+    {
+        var handler = new FakeHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        using var client = FakeHttpMessageHandler.Client(handler);
+
+        Assert.Equal(0, await client.DeleteAsync<int>("api/thing/1"));
+    }
+
+    [Fact]
+    public async Task ReadResponseBodyAsync_NullContentFromLegacyRuntime_ReturnsEmptyString()
+    {
+        Assert.Equal(string.Empty, await HttpApiClient.ReadResponseBodyAsync(null!));
     }
 
     [Fact]

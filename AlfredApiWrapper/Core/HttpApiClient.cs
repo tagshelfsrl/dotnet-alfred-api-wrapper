@@ -212,21 +212,18 @@ namespace TagShelf.Alfred.ApiWrapper.Core
             {
                 await PrepareAsync(request).ConfigureAwait(false);
                 response = await _httpClient.SendAsync(request).ConfigureAwait(false);
+                var body = await ReadResponseBodyAsync(response.Content).ConfigureAwait(false);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    return JsonConvert.DeserializeObject<TResult>(json);
+                    return body.Length == 0 ? default(TResult) : JsonConvert.DeserializeObject<TResult>(body);
                 }
-                else
+
+                var errorResult = ParseError(body);
+                throw new ApiException(errorResult.Error, errorResult.Message, response.StatusCode, body)
                 {
-                    var errorJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    var errorResult = ParseError(errorJson);
-                    throw new ApiException(errorResult.Error, errorResult.Message, response.StatusCode, errorJson)
-                    {
-                        RetryAfter = response.Headers.RetryAfter
-                    };
-                }
+                    RetryAfter = response.Headers.RetryAfter
+                };
             }
             catch (HttpRequestException ex)
             {
@@ -238,6 +235,9 @@ namespace TagShelf.Alfred.ApiWrapper.Core
                 if (!ReferenceEquals(request.Content, originalContent)) request.Content.Dispose();
             }
         }
+
+        internal static Task<string> ReadResponseBodyAsync(HttpContent content) =>
+            content == null ? Task.FromResult(string.Empty) : content.ReadAsStringAsync();
 
         /// <summary>
         /// Reads an error response body. The API answers errors in several shapes: an object with

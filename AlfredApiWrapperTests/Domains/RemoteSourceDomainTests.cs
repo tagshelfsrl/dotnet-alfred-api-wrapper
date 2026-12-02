@@ -62,10 +62,12 @@ public class RemoteSourceDomainTests
         Assert.DoesNotContain("AKIA", request.ToString());
     }
 
-    [Fact]
-    public async Task RemoveAsync_DeletesByEscapedName_AndAcceptsEmptyBody()
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.NoContent)]
+    public async Task RemoveAsync_DeletesByEscapedName_AndAcceptsEmptyBody(HttpStatusCode status)
     {
-        var handler = new FakeHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        var handler = new FakeHttpMessageHandler(_ => new HttpResponseMessage(status));
         var domain = new RemoteSourceDomain(FakeHttpMessageHandler.Client(handler));
 
         await domain.RemoveAsync("my source");
