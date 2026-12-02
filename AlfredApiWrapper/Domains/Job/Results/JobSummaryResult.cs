@@ -48,7 +48,7 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job.Results
         [JsonProperty("propagate_metadata")]
         public bool PropagateMetadata { get; set; }
 
-        /// <summary>The job's metadata, as JSON text.</summary>
+        /// <summary>Legacy field. Current summaries omit metadata; use the full job view when metadata is needed.</summary>
         [JsonProperty("metadata")]
         public string Metadata { get; set; }
 

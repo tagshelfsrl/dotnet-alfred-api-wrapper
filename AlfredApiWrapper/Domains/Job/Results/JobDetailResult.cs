@@ -73,6 +73,9 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job.Results
         [JsonProperty("file_sources_count")]
         public int FileSourcesCount { get; set; }
 
+        [JsonProperty("metadata")]
+        public string Metadata { get; set; }
+
         [JsonProperty("metadata_objects_count")]
         public int MetadataObjectsCount { get; set; }
 
@@ -160,9 +163,9 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job.Results
         [JsonProperty("restarted_at")]
         public DateTime? RestartedAt { get; set; }
 
-        /// <summary>Whether every remote input source of the job could still be reached when it was last checked.</summary>
+        /// <summary>Whether every remote input source could be reached at the last check; null when not checked or in a list view.</summary>
         [JsonProperty("remote_sources_available")]
-        public bool RemoteSourcesAvailable { get; set; }
+        public bool? RemoteSourcesAvailable { get; set; }
 
         /// <summary>The remote input URLs that could not be reached.</summary>
         [JsonProperty("unavailable_source_urls")]

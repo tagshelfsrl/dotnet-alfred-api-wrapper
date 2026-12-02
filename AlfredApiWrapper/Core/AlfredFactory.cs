@@ -17,12 +17,24 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         /// <param name="password">User's password for OAuth authentication.</param>
         /// <param name="environment">The target environment for the API client. Defaults to Production.</param>
         /// <returns>A task that represents the asynchronous operation. The task result contains the initialized Alfred instance.</returns>
-        public static async Task<Alfred> CreateWithOAuthAsync(string username, string password, EnvironmentType environment = EnvironmentType.Production)
+        public static Task<Alfred> CreateWithOAuthAsync(string username, string password, EnvironmentType environment = EnvironmentType.Production) =>
+            CreateWithOAuthAsync(username, password, null, environment);
+
+        public static Task<Alfred> CreateWithOAuthAsync(string username, string password, string otp, EnvironmentType environment = EnvironmentType.Production) =>
+            AuthenticateAsync(new Alfred(environment), username, password, otp);
+
+        internal static async Task<Alfred> AuthenticateAsync(Alfred alfred, string username, string password, string otp)
         {
-            var alfred = new Alfred(environment);
-            var oauth = new OAuthAuthentication(username, password, alfred.ApiClient);
-            await oauth.AuthenticateAsync();
-            return alfred;
+            try
+            {
+                await new OAuthAuthentication(username, password, alfred.ApiClient).AuthenticateAsync(otp).ConfigureAwait(false);
+                return alfred;
+            }
+            catch
+            {
+                alfred.Dispose();
+                throw;
+            }
         }
 
         /// <summary>

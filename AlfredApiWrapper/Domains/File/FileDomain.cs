@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http;
-using System.Net.Http.Headers;
+using Newtonsoft.Json.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using AlfredApiWrapper.Domains.File.Requests;
@@ -10,7 +10,6 @@ using Newtonsoft.Json;
 using TagShelf.Alfred.ApiWrapper.Core;
 using TagShelf.Alfred.ApiWrapper.Domains.File.Requests;
 using TagShelf.Alfred.ApiWrapper.Domains.File.Results;
-using TagShelf.Alfred.ApiWrapper.Utilities;
 
 namespace TagShelf.Alfred.ApiWrapper.Domains.File
 {
@@ -20,6 +19,21 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.File
     public class FileDomain
     {
         private readonly HttpApiClient _apiClient;
+
+        private static string DownloadName(System.Net.Http.Headers.ContentDispositionHeaderValue disposition)
+        {
+            if (disposition == null) return null;
+            var name = disposition.FileNameStar ?? disposition.FileName;
+            if (name == null) return null;
+            name = name.Trim('"').Replace('\\', '/');
+            return name.Substring(name.LastIndexOf('/') + 1);
+        }
+
+        public Task<JObject> GetFeatureAsync(Guid fileId) =>
+            _apiClient.GetAsync<JObject>($"api/file/feature/{fileId}");
+
+        public Task<FilePackageResult> GetPackageAsync(Guid fileId) =>
+            _apiClient.GetAsync<FilePackageResult>($"api/file/package/{fileId}");
 
         /// <summary>
         /// Initializes a new instance of the <see cref="FileDomain"/> class.
@@ -49,14 +63,21 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.File
         {
             var response = await _apiClient.GetFileAsync($"api/file/download/{fileId}");
 
-            var result = new FileDownloadResult
+            try
             {
-                ContentType = response.Content.Headers.ContentType?.MediaType,
-                FileName = response.Content.Headers.ContentDisposition?.FileName?.Trim('"'),
-                FileContents = await response.Content.ReadAsStreamAsync()
-            };
-
-            return result;
+                var headers = response.Content.Headers;
+                return new FileDownloadResult(response)
+                {
+                    ContentType = headers.ContentType?.MediaType,
+                    FileName = DownloadName(headers.ContentDisposition),
+                    FileContents = await response.Content.ReadAsStreamAsync().ConfigureAwait(false)
+                };
+            }
+            catch
+            {
+                response.Dispose();
+                throw;
+            }
         }
 
         /// <summary>
@@ -83,25 +104,12 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.File
         /// <returns>The result of the file upload operation, including the file ID.</returns>
         public async Task<UploadFileResult> UploadFileAsync(UploadFileRequest request)
         {
-            using (var content = new MultipartFormDataContent())
+            using (var content = ApiRequest.FileForm(request.FileStream, request.FileName, request.ContentType))
             {
-                var fileContent = new StreamContent(request.FileStream);
-                fileContent.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
-                {
-                    Name = "\"file\"",
-                    FileName = "\"" + request.FileName + "\""
-                };
-
-                // Use the caller-provided content type when available; otherwise
-                // infer it from the file name extension so the server receives a
-                // meaningful Content-Type instead of a generic octet-stream.
-                var contentType = !string.IsNullOrEmpty(request.ContentType)
-                    ? request.ContentType
-                    : MimeTypeHelper.GetMimeType(request.FileName);
-                fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-                content.Add(fileContent);
-
                 content.Add(new StringContent(request.SessionId.ToString()), "session_id");
+
+                if (!string.IsNullOrEmpty(request.Channel))
+                    content.Add(new StringContent(request.Channel), "channel");
 
                 if (!string.IsNullOrEmpty(request.Metadata))
                 {

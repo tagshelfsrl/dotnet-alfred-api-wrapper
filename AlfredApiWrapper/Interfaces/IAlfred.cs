@@ -1,6 +1,8 @@
 using TagShelf.Alfred.ApiWrapper.Domains;
+using TagShelf.Alfred.ApiWrapper.Domains.Classification;
 using TagShelf.Alfred.ApiWrapper.Domains.DataPoint;
 using TagShelf.Alfred.ApiWrapper.Domains.DeferredSession;
+using TagShelf.Alfred.ApiWrapper.Domains.Explore;
 using TagShelf.Alfred.ApiWrapper.Domains.File;
 using TagShelf.Alfred.ApiWrapper.Domains.Job;
 using TagShelf.Alfred.ApiWrapper.Domains.RemoteSource;
@@ -20,10 +22,16 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         /// </summary>
         AccountDomain Account { get; }
 
+        /// <summary>Reads published Explore queries and reports.</summary>
+        ExploreDomain Explore { get; }
+
         /// <summary>
         /// Provides access to job-related operations.
         /// </summary>
         JobDomain Job { get; }
+
+        /// <summary>Classifies text or files against caller-supplied criteria.</summary>
+        ClassificationDomain Classification { get; }
 
         /// <summary>
         /// Provides access to file-related operations.

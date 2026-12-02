@@ -64,7 +64,7 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.RemoteSource
         /// <returns>A task that represents the asynchronous operation.</returns>
         public async Task RemoveAsync(string sourceName)
         {
-            if (string.IsNullOrWhiteSpace(sourceName))
+            if (string.IsNullOrWhiteSpace(sourceName) || sourceName == "." || sourceName == "..")
             {
                 throw new ArgumentException("A source name is required.", nameof(sourceName));
             }

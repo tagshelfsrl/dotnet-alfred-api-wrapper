@@ -52,7 +52,7 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job
         /// <returns>A task that represents the asynchronous operation. The task result contains the detailed information about the Job.</returns>
         public async Task<JobDetailResult> GetAsync(Guid jobId, JobDetailExclude exclude = JobDetailExclude.None)
         {
-            var uri = $"api/job/detail/{jobId}" + QueryString.Build(QueryString.Param("exclude", BuildExcludeValue(exclude)));
+            var uri = $"api/job/detail/{jobId}" + QueryString.Build(QueryString.Param("view", "full"), QueryString.Param("exclude", BuildExcludeValue(exclude)));
             return await _apiClient.GetAsync<JobDetailResult>(uri).ConfigureAwait(false);
         }
 
@@ -61,18 +61,28 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job
         /// </summary>
         /// <param name="request">Filters and paging. Leave null for the first page of the newest jobs.</param>
         /// <returns>A task that represents the asynchronous operation. The task result contains the requested page of jobs and the total count.</returns>
-        public async Task<PagedResult<JobSummaryResult>> GetAllAsync(JobListRequest request = null)
+        public Task<JobPage<JobSummaryResult>> GetAllAsync(JobListRequest request = null) =>
+            GetPageAsync<JobSummaryResult>(request, "summary");
+
+        public Task<JobPage<JobDetailResult>> GetAllFullAsync(JobListRequest request = null) =>
+            GetPageAsync<JobDetailResult>(request, "full");
+
+        public Task<JobSummaryResult> GetSummaryAsync(Guid jobId) =>
+            _apiClient.GetAsync<JobSummaryResult>($"api/job/detail/{jobId}?view=summary");
+
+        private Task<JobPage<T>> GetPageAsync<T>(JobListRequest request, string view)
         {
             request = request ?? new JobListRequest();
             var uri = "api/job/all" + QueryString.Build(
-                QueryString.Param("currentPage", request.Page.ToString(CultureInfo.InvariantCulture)),
-                QueryString.Param("pageSize", request.PageSize.ToString(CultureInfo.InvariantCulture)),
+                QueryString.Param("view", view),
+                QueryString.Param("page", request.Page.ToString(CultureInfo.InvariantCulture)),
+                QueryString.Param("page_size", request.PageSize.ToString(CultureInfo.InvariantCulture)),
                 QueryString.Param("sortDirection", request.SortDirection == SortDirection.Ascending ? "ASC" : "DESC"),
                 QueryString.Param("startDate", FormatDate(request.StartDate)),
                 QueryString.Param("endDate", FormatDate(request.EndDate)),
                 QueryString.Param("correlation_id", request.CorrelationId),
                 QueryString.Param("channel", request.Channel));
-            return await _apiClient.GetAsync<PagedResult<JobSummaryResult>>(uri).ConfigureAwait(false);
+            return _apiClient.GetAsync<JobPage<T>>(uri);
         }
 
         /// <summary>

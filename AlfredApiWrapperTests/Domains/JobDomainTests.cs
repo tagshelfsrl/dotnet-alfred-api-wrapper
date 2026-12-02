@@ -15,7 +15,7 @@ public class JobDomainTests
     // ---- Detail ----
 
     [Fact]
-    public async Task GetAsync_WithoutExclude_SendsNoQuery_AndMapsNewFields()
+    public async Task GetAsync_WithoutExclude_RequestsFullView_AndMapsNewFields()
     {
         var handler = FakeHttpMessageHandler.Json($$"""
         {
@@ -30,7 +30,7 @@ public class JobDomainTests
 
         var job = await domain.GetAsync(JobId);
 
-        Assert.Equal($"https://example.test/api/job/detail/{JobId}", handler.LastRequest!.RequestUri!.ToString());
+        Assert.Equal($"https://example.test/api/job/detail/{JobId}?view=full", handler.LastRequest!.RequestUri!.ToString());
         Assert.Equal("erp:INV-1042", job.CorrelationId);
         Assert.Equal("High", job.Priority);
         Assert.Equal(3, job.TotalFileCount);
@@ -50,7 +50,7 @@ public class JobDomainTests
 
         await domain.GetAsync(JobId, JobDetailExclude.Files | JobDetailExclude.ErrorMessages);
 
-        Assert.EndsWith($"api/job/detail/{JobId}?exclude=files%2Cerrormessages", handler.LastRequest!.RequestUri!.AbsoluteUri);
+        Assert.EndsWith($"api/job/detail/{JobId}?view=full&exclude=files%2Cerrormessages", handler.LastRequest!.RequestUri!.AbsoluteUri);
     }
 
     [Theory]
@@ -68,12 +68,12 @@ public class JobDomainTests
     [Fact]
     public async Task GetAllAsync_WithDefaults_SendsFirstPageNewestFirst()
     {
-        var handler = FakeHttpMessageHandler.Json("""{ "result": [], "total": 0, "is_empty": true }""");
+        var handler = FakeHttpMessageHandler.Json("""{ "items": [], "total": 0, "page": 1, "page_size": 10, "has_more": false }""");
         var domain = new JobDomain(FakeHttpMessageHandler.Client(handler));
 
         var page = await domain.GetAllAsync();
 
-        Assert.Equal("https://example.test/api/job/all?currentPage=1&pageSize=10&sortDirection=DESC", handler.LastRequest!.RequestUri!.AbsoluteUri);
+        Assert.Equal("https://example.test/api/job/all?view=summary&page=1&page_size=10&sortDirection=DESC", handler.LastRequest!.RequestUri!.AbsoluteUri);
         Assert.Empty(page.Result);
     }
 
@@ -82,16 +82,16 @@ public class JobDomainTests
     {
         var handler = FakeHttpMessageHandler.Json($$"""
         {
-          "result": [ {
+          "items": [ {
             "id": "{{JobId}}", "creation_date": "2026-11-01T10:00:00Z", "update_date": "2026-11-01T10:05:00Z",
             "user_name": "MagicianApp", "channel": "api", "correlation_id": "erp:INV-1042",
             "merge": false, "decompose": true, "propagate_metadata": false, "file_sources_count": 1,
-            "file_count": 4, "finished_files": 4, "retries": 0, "metadata": "{\"k\":\"v\"}",
+            "file_count": 4, "finished_files": 4, "retries": 0, "start_date": "2026-11-01T10:01:00Z",
             "exceeded_retries": false, "stage": "completed", "priority": "normal",
             "has_confirmation_required_files": true, "confirmation_required_files_count": 2,
             "has_failed_files": false, "failed_files_count": 0
           } ],
-          "total": 1, "is_empty": false
+          "total": 1, "page": 2, "page_size": 25, "has_more": false
         }
         """);
         var domain = new JobDomain(FakeHttpMessageHandler.Client(handler));
@@ -108,8 +108,8 @@ public class JobDomainTests
         });
 
         var uri = handler.LastRequest!.RequestUri!.AbsoluteUri;
-        Assert.Contains("currentPage=2", uri);
-        Assert.Contains("pageSize=25", uri);
+        Assert.Contains("page=2", uri);
+        Assert.Contains("page_size=25", uri);
         Assert.Contains("sortDirection=ASC", uri);
         Assert.Contains("startDate=2026-10-01", uri);
         Assert.Contains("endDate=2026-10-31", uri);
@@ -122,7 +122,11 @@ public class JobDomainTests
         Assert.Equal("erp:INV-1042", job.CorrelationId);
         Assert.Equal("completed", job.Stage);
         Assert.Equal(2, job.ConfirmationRequiredFilesCount);
-        Assert.Equal("{\"k\":\"v\"}", job.Metadata);
+        Assert.NotNull(job.StartDate);
+        Assert.Null(job.Metadata);
+        Assert.Contains("completed", job.ToString());
+        Assert.False(page.HasMore);
+        Assert.Same(page.Items, page.Result);
     }
 
     // ---- Restart / cancel / check sources ----

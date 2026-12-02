@@ -6,6 +6,9 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job.Requests
 {
     public class CreateJobRequest
     {
+        [JsonProperty("password")]
+        public string Password { get; set; }
+
         [JsonProperty("session_id")]
         public Guid SessionId { get; set; }
 
@@ -18,8 +21,15 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job.Requests
         [JsonProperty("decompose")]
         public bool? Decompose { get; set; }
 
+        [JsonIgnore]
+        public string Metadata
+        {
+            get => MetadataPayload?.ToString(Newtonsoft.Json.Formatting.None);
+            set => MetadataPayload = value == null ? null : Newtonsoft.Json.Linq.JToken.Parse(value);
+        }
+
         [JsonProperty("metadata")]
-        public string Metadata { get; set; }
+        public Newtonsoft.Json.Linq.JToken MetadataPayload { get; set; }
 
         [JsonProperty("channel")]
         public string Channel { get; set; } = "library";

@@ -28,6 +28,8 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         /// </summary>
         public string ResponseContent { get; }
 
+        public System.Net.Http.Headers.RetryConditionHeaderValue RetryAfter { get; internal set; }
+
         /// <summary>
         /// Initializes a new instance of the <see cref="ApiException"/> class with specified error details.
         /// </summary>

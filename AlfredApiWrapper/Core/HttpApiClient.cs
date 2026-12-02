@@ -11,7 +11,7 @@ namespace TagShelf.Alfred.ApiWrapper.Core
     /// <summary>
     /// Encapsulates HTTP communication logic using HttpClient.
     /// </summary>
-    public class HttpApiClient
+    public class HttpApiClient : IDisposable
     {
         private readonly HttpClient _httpClient;
         private readonly string _clientIdentifier;
@@ -174,10 +174,27 @@ namespace TagShelf.Alfred.ApiWrapper.Core
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*")); // Accept any content type
             await PrepareAsync(request).ConfigureAwait(false);
             var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            return response;
+            try
+            {
+                response.EnsureSuccessStatusCode();
+                return response;
+            }
+            catch
+            {
+                response.Dispose();
+                throw;
+            }
         }
 
+
+        public void Dispose() => _httpClient.Dispose();
+
+        internal async Task<TResult> PostJsonAsync<TResult>(string uri, object value)
+        {
+            var json = JsonConvert.SerializeObject(value, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
+            using (var body = new StringContent(json, Encoding.UTF8, "application/json"))
+                return await PostAsync<TResult>(uri, body).ConfigureAwait(false);
+        }
 
         /// <summary>
         /// Sends an HTTP request as an asynchronous operation and deserializes the JSON response to a specified type.
@@ -189,6 +206,7 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         /// <exception cref="ApiException">Thrown when the response indicates an error.</exception>
         private async Task<TResult> SendAsync<TResult>(HttpRequestMessage request)
         {
+            var originalContent = request.Content;
             HttpResponseMessage response = null;
             try
             {
@@ -204,7 +222,10 @@ namespace TagShelf.Alfred.ApiWrapper.Core
                 {
                     var errorJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     var errorResult = ParseError(errorJson);
-                    throw new ApiException(errorResult.Error, errorResult.Message, response.StatusCode, errorJson);
+                    throw new ApiException(errorResult.Error, errorResult.Message, response.StatusCode, errorJson)
+                    {
+                        RetryAfter = response.Headers.RetryAfter
+                    };
                 }
             }
             catch (HttpRequestException ex)
@@ -214,6 +235,7 @@ namespace TagShelf.Alfred.ApiWrapper.Core
             finally
             {
                 response?.Dispose();
+                if (!ReferenceEquals(request.Content, originalContent)) request.Content.Dispose();
             }
         }
 
@@ -237,7 +259,7 @@ namespace TagShelf.Alfred.ApiWrapper.Core
                 var token = JToken.Parse(body);
                 if (token.Type == JTokenType.Object)
                 {
-                    return token.ToObject<ErrorResult>() ?? new ErrorResult();
+                    return token.ToObject<ErrorResult>();
                 }
                 if (token.Type == JTokenType.String)
                 {

@@ -120,7 +120,7 @@ public class DomainTests
 
         Assert.Equal(id, result.Id);
         Assert.Equal("classification", result.Stage);
-        Assert.EndsWith($"api/job/detail/{id}", handler.LastRequest!.RequestUri!.ToString());
+        Assert.EndsWith($"api/job/detail/{id}?view=full", handler.LastRequest!.RequestUri!.ToString());
     }
 
     // ---- File ----

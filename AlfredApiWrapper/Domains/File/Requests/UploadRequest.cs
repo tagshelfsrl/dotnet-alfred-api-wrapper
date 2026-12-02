@@ -6,6 +6,9 @@ namespace AlfredApiWrapper.Domains.File.Requests
 {
     public class UploadRequest
     {
+        [JsonProperty("password")]
+        public string Password { get; set; }
+
         [JsonProperty("url")]
         public string Url { get; set; }
 

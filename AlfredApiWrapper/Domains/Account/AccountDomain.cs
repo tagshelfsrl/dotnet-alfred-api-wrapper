@@ -15,6 +15,8 @@ namespace TagShelf.Alfred.ApiWrapper.Domains
     {
         private readonly HttpApiClient _apiClient;
 
+        public Task<Newtonsoft.Json.Linq.JObject> GetCloudInfoAsync() => _apiClient.GetAsync<Newtonsoft.Json.Linq.JObject>("api/company/cloudinfo");
+
         public AccountDomain(HttpApiClient apiClient)
         {
             _apiClient = apiClient;

@@ -24,6 +24,11 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.DataPoint
             _apiClient = apiClient;
         }
 
+        public Task<List<JObject>> GetReportAsync(Guid tagId, int? page = null, int? pageSize = null) =>
+            _apiClient.GetAsync<List<JObject>>($"api/report/tag/{tagId}" + QueryString.Build(
+                QueryString.Param("page", page?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                QueryString.Param("pageSize", pageSize?.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+
         /// <summary>
         /// Fetches a list of metadata values for a given file ID.
         /// </summary>

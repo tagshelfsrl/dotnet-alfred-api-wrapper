@@ -131,6 +131,44 @@ public class HmacSigningTests
         Assert.True(ServerAccepts(handler.Request!, handler.Body));
     }
 
+    private sealed class NonSeekableStream : MemoryStream
+    {
+        public NonSeekableStream(byte[] bytes) : base(bytes) { }
+        public override bool CanSeek => false;
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task NonSeekableUpload_SendsSignedOriginalBytesAndBoundary()
+    {
+        var bytes = new byte[300_000];
+        new Random(17).NextBytes(bytes);
+        var handler = new CapturingHandler("{}");
+        using var api = SignedClient(handler);
+        await new FileDomain(api).UploadFileAsync(new UploadFileRequest
+        {
+            FileStream = new NonSeekableStream(bytes), FileName = "fixture.bin", SessionId = Guid.NewGuid()
+        });
+        Assert.True(handler.Body.AsSpan().IndexOf(bytes) >= 0);
+        var content = handler.Request!.Content!;
+        Assert.IsType<StreamContent>(content);
+        var boundary = content.Headers.ContentType!.Parameters.Single(p => p.Name == "boundary").Value!.Trim('"');
+        Assert.StartsWith("--" + boundary, Encoding.ASCII.GetString(handler.Body, 0, boundary.Length + 2));
+        Assert.True(ServerAccepts(handler.Request, handler.Body));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => content.ReadAsStreamAsync());
+    }
+
+    [Fact]
+    public async Task EmptyStream_SignsAsNoBody()
+    {
+        var handler = new CapturingHandler("{}");
+        using var api = SignedClient(handler);
+        using var content = new StreamContent(Stream.Null);
+        await api.PostAsync<object>("/fixture", content);
+        Assert.Empty(handler.Body);
+        Assert.True(ServerAccepts(handler.Request!, handler.Body));
+    }
+
     [Fact]
     public async Task Download_IsSigned()
     {

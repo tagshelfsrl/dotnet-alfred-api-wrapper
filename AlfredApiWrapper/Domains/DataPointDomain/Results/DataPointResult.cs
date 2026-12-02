@@ -45,7 +45,28 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.DataPoint.Results
         /// <summary>
         /// The validation outcome for this data point, or <c>null</c> when no validation ran for it.
         /// </summary>
-        [JsonProperty("validation")]
+        [JsonIgnore]
         public DataPointValidation Validation { get; set; }
+
+        private Newtonsoft.Json.Linq.JToken _legacyValidation;
+
+        [JsonProperty("validation")]
+        public Newtonsoft.Json.Linq.JToken ValidationPayload
+        {
+            get => Validation == null ? _legacyValidation : Newtonsoft.Json.Linq.JObject.FromObject(Validation);
+            set
+            {
+                if (value is Newtonsoft.Json.Linq.JObject detail)
+                {
+                    Validation = detail.ToObject<DataPointValidation>();
+                    _legacyValidation = null;
+                }
+                else
+                {
+                    Validation = null;
+                    _legacyValidation = value;
+                }
+            }
+        }
     }
 }

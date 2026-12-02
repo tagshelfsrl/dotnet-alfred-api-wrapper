@@ -7,11 +7,11 @@ namespace AlfredApiWrapperTests.RealTime;
 public class AlfredRealTimeClientTests
 {
     [Fact]
-    public void ResolveUrl_DefaultsToSocketsEndpoint_ForBothEnvironments()
+    public void ResolveUrl_DefaultsToSocketsEndpoint_ForEachEnvironment()
     {
         Assert.Equal("https://sockets.tagshelf.io",
             AlfredRealTimeClient.ResolveUrl(EnvironmentType.Production, null));
-        Assert.Equal("https://sockets.tagshelf.io",
+        Assert.Equal("https://sockets.tagshelf.dev",
             AlfredRealTimeClient.ResolveUrl(EnvironmentType.Staging, null));
     }
 

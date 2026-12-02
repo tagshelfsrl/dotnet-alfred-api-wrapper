@@ -6,6 +6,24 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.File.Results
 {
     public class FileDetailResult
     {
+        [JsonProperty("size")]
+        public long Size { get; set; }
+
+        [JsonProperty("exclude_from_classification_data")]
+        public bool ExcludeFromClassificationData { get; set; }
+
+        [JsonProperty("group_role")]
+        public string GroupRole { get; set; }
+
+        [JsonProperty("group_id")]
+        public Guid? GroupId { get; set; }
+
+        [JsonProperty("is_processing_unit")]
+        public bool IsProcessingUnit { get; set; }
+
+        [JsonProperty("is_result_ready")]
+        public bool IsResultReady { get; set; }
+
         [JsonProperty("id")]
         public Guid Id { get; set; }
 

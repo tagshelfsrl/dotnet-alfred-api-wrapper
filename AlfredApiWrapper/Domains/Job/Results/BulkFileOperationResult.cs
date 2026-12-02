@@ -10,6 +10,12 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job.Results
     public class BulkFileOperationResult
     {
         /// <summary>One entry per requested file.</summary>
+        [JsonProperty("operation_id")]
+        public Guid? OperationId { get; set; }
+
+        [JsonProperty("accepted")]
+        public int Accepted { get; set; }
+
         [JsonProperty("results")]
         public List<BulkFileOperationOutcome> Results { get; set; }
     }
