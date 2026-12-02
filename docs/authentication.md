@@ -1,21 +1,16 @@
 # Authentication and errors
 
-Use one `Alfred` per credential and environment. Reuse it for multiple requests, and dispose it when finished. `EnvironmentType.Production` is the default; specify `EnvironmentType.Staging` to test against staging with a staging credential.
-
-| Environment | REST | Socket.IO |
-| --- | --- | --- |
-| Production | `https://app.tagshelf.com` | `https://sockets.tagshelf.io` |
-| Staging | `https://staging.tagshelf.com` | `https://sockets.tagshelf.dev` |
+Create one `Alfred` client per credential, reuse it for requests, and dispose it when finished. The SDK connects to `https://app.tagshelf.com` for REST and `https://sockets.tagshelf.io` for real-time events. You don't need to supply either URL.
 
 | Credential | Factory | What goes on the wire |
 | --- | --- | --- |
-| API key | `CreateWithApiKeyAsync(apiKey, environment)` | `X-TagshelfAPI-Key` |
-| API key from process environment | `CreateWithApiKeyFromEnvironmentAsync(environment)` | Same header; reads `ALFRED_API_KEY` |
-| Username and password | `CreateWithOAuthAsync(username, password, environment)` | Exchanges form data at `/token`, then sends the bearer token |
-| OAuth with two-factor authentication | `CreateWithOAuthAsync(username, password, otp, environment)` | Includes the one-time code in the token exchange |
-| HMAC credential pair | `CreateWithHmacAsync(secretKey, apiKey, environment)` | Signs each request, including its final URI and exact body bytes, with `Authorization: amx …` |
+| API key | `CreateWithApiKeyAsync(apiKey)` | `X-TagshelfAPI-Key` |
+| API key from process environment | `CreateWithApiKeyFromEnvironmentAsync()` | Same header; reads `ALFRED_API_KEY` |
+| Username and password | `CreateWithOAuthAsync(username, password)` | Exchanges form data at `/token`, then sends the bearer token |
+| OAuth with two-factor authentication | `CreateWithOAuthAsync(username, password, otp)` | Includes the one-time code in the token exchange |
+| HMAC credential pair | `CreateWithHmacAsync(secretKey, apiKey)` | Signs each request, including its final URI and exact body bytes, with `Authorization: amx …` |
 
-For HMAC, use the identifier as `secretKey` and the Base64 signing key as `apiKey` (the factory's historical parameter names). Do not decode the signing key yourself. The socket service accepts an API key, not a bearer token or an HMAC signature. Do not log credentials, signed headers, or socket query strings.
+For HMAC, use the identifier as `secretKey` and the Base64 signing key as `apiKey` (the factory's historical parameter names). Do not decode the signing key yourself. The real-time server accepts an API key, not a bearer token or an HMAC signature. Do not log credentials, signed headers, or socket query strings.
 
 For HMAC file uploads, supply a seekable stream when possible: the SDK hashes it and then rereads it for transmission. For a non-seekable stream it signs and replays the exact multipart bytes using a temporary file, not a file-sized memory buffer. Allow temporary disk space for the full request in this case.
 

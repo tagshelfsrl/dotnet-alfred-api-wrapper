@@ -3,7 +3,7 @@ using Newtonsoft.Json.Linq;
 namespace TagShelf.Alfred.ApiWrapper.RealTime
 {
     /// <summary>
-    /// Represents a single real-time event received from the Alfred socket server.
+    /// Represents a single event received from the real-time server.
     /// The server emits on two aggregate channels (<c>job_event</c> / <c>file_event</c>); the specific
     /// event type is carried in the inner <see cref="EventName"/> field. The full, raw payload is
     /// available via <see cref="Payload"/> and can be deserialized into a typed model with <see cref="GetData{T}"/>.
