@@ -187,7 +187,7 @@ public class TagDomainTests
     {
         var qs = TagDomain.BuildQueryString(
             new KeyValuePair<string, string>("a", "1"),
-            new KeyValuePair<string, string>("b", null),
+            new KeyValuePair<string, string>("b", null!),
             new KeyValuePair<string, string>("c", "x y"));
 
         Assert.Equal("?a=1&c=x%20y", qs);

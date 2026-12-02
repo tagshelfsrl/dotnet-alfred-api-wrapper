@@ -5,7 +5,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <PackageId>TagShelf.Alfred.ApiWrapper</PackageId>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <Authors>Raúl Roa (raul@tagshelf.com)</Authors>
     <Company>Tagshelf</Company>
     <Description>A comprehensive .NET library designed to facilitate seamless interactions with the Alfred API.</Description>
@@ -14,7 +14,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>Introducing real-time events via AlfredRealTimeClient (Socket.IO). See https://github.com/tagshelfsrl/dotnet-alfred-api-wrapper/releases for more details.</PackageReleaseNotes>
+    <PackageReleaseNotes>Adds paged job summaries, correlation ID support, standalone classification, search, remote sources and Explore queries. Updates real-time events and HMAC signing for uploads. See the REST guide for changes when upgrading from 0.6.x.</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

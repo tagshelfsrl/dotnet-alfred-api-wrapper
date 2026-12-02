@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using SocketIOClient;
 using SocketIOClient.Transport;
@@ -11,9 +11,8 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
     /// <summary>
     /// A standalone client for consuming Alfred real-time events over Socket.IO.
     /// <para>
-    /// The client authenticates with an API key (passed as the <c>apiKey</c> query parameter, matching the
-    /// server contract), forces the WebSocket transport (the default polling/auto-upgrade transport hangs
-    /// against the Alfred socket server), and surfaces events through channel- and event-name-based handlers.
+    /// The client connects to the real-time server over WebSocket using your API key.
+    /// Subscribe to a channel or filter by event name.
     /// </para>
     /// </summary>
     public class AlfredRealTimeClient : IAlfredRealTimeClient
@@ -31,7 +30,7 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
         public string Url { get; }
 
         /// <inheritdoc />
-        public bool IsConnected => _socket != null && _socket.Connected;
+        public bool IsConnected => _socket.Connected;
 
         /// <inheritdoc />
         public event EventHandler Connected;
@@ -64,12 +63,10 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
 
             _socket = new SocketIOClient.SocketIO(Url, new SocketIOOptions
             {
-                Query = new[] { new KeyValuePair<string, string>("apiKey", apiKey) },
-                // WebSocket is REQUIRED: the default polling + auto-upgrade transport hangs silently
-                // against the Alfred socket server (no sticky sessions behind the load balancer).
+                Query = new[] { new KeyValuePair<string, string>("apiKey", Uri.EscapeDataString(apiKey)) },
                 Transport = TransportProtocol.WebSocket,
                 Reconnection = _options.Reconnection,
-                ReconnectionAttempts = _options.ReconnectionAttempts,
+                ReconnectionAttempts = _options.Reconnection ? _options.ReconnectionAttempts : 0,
                 ReconnectionDelay = _options.ReconnectionDelay,
                 ConnectionTimeout = TimeSpan.FromMilliseconds(_options.ConnectionTimeout),
             });
@@ -107,12 +104,12 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
                 return options.RealTimeUrl;
             }
 
-            // Both Production and Staging currently share the same socket endpoint.
             switch (environment)
             {
                 case EnvironmentType.Production:
-                case EnvironmentType.Staging:
                     return DefaultRealTimeUrl;
+                case EnvironmentType.Staging:
+                    return "https://sockets.tagshelf.dev";
                 default:
                     throw new ArgumentException("Unsupported environment type", nameof(environment));
             }
@@ -174,24 +171,23 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
                 return;
             }
 
-            var connectTask = _socket.ConnectAsync();
-            var timeoutTask = Task.Delay(_options.ConnectionTimeout);
-            var finished = await Task.WhenAny(connectTask, timeoutTask).ConfigureAwait(false);
-
-            if (finished == timeoutTask && !IsConnected)
+            using (var deadline = new CancellationTokenSource(_options.ConnectionTimeout))
             {
-                throw new TimeoutException(
-                    $"Timed out connecting to {Url} after {_options.ConnectionTimeout} ms.");
+                try
+                {
+                    await _socket.ConnectAsync(deadline.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+                {
+                    throw new TimeoutException($"Timed out connecting to {Url} after {_options.ConnectionTimeout} ms.");
+                }
             }
-
-            // Observe any exception thrown by the connect task (e.g. when reconnection is disabled).
-            await connectTask.ConfigureAwait(false);
         }
 
         /// <inheritdoc />
         public async Task DisconnectAsync()
         {
-            if (_socket != null && _socket.Connected)
+            if (_socket.Connected)
             {
                 await _socket.DisconnectAsync().ConfigureAwait(false);
             }
@@ -203,21 +199,11 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
             {
                 if (_wiredChannels.Add(channel))
                 {
-                    _socket.On(channel, response => HandleRaw(channel, response));
+                    _socket.On(channel, response => Dispatch(channel, response.ToString()));
                 }
             }
         }
 
-        private void HandleRaw(string channel, SocketIOResponse response)
-        {
-            Dispatch(channel, ExtractJson(response));
-        }
-
-        /// <summary>
-        /// Parses a raw JSON payload into a <see cref="RealTimeEvent"/> and routes it to the registered
-        /// handlers. Parse failures and handler exceptions are surfaced via the <see cref="Error"/> event
-        /// rather than propagating, so a single bad event or handler cannot tear down the receive loop.
-        /// </summary>
         internal void Dispatch(string channel, string json)
         {
             RealTimeEvent realTimeEvent;
@@ -241,7 +227,7 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
                 catch (Exception ex)
                 {
                     // A single misbehaving handler must not tear down the socket receive loop.
-                    Log("handler threw for " + realTimeEvent + ": " + ex.Message);
+                    Log($"handler threw for {realTimeEvent}: {ex.Message}");
                     Error?.Invoke(this, "Handler error for '" + channel + "': " + ex.Message);
                 }
             }
@@ -252,19 +238,6 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
         /// System.Text.Json, so we take the first argument as a <see cref="JsonElement"/> and hand its raw
         /// text to Newtonsoft (the library's JSON standard) for parsing.
         /// </summary>
-        private static string ExtractJson(SocketIOResponse response)
-        {
-            try
-            {
-                return response.GetValue<JsonElement>(0).GetRawText();
-            }
-            catch
-            {
-                // Fallback: the response's string form is the JSON array of arguments.
-                return response.ToString();
-            }
-        }
-
         private void Log(string message)
         {
             if (_options.Verbose)
@@ -281,7 +254,7 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
                 return;
             }
             _disposed = true;
-            _socket?.Dispose();
+            _socket.Dispose();
         }
     }
 }
