@@ -32,23 +32,27 @@ namespace TagShelf.Alfred.ApiWrapper.Authentication
         /// <summary>
         /// Asynchronously authenticates the user and sets the authorization header for subsequent requests.
         /// </summary>
-        public async Task AuthenticateAsync()
+        public Task AuthenticateAsync() => AuthenticateAsync(null);
+
+        public async Task AuthenticateAsync(string otp)
         {
-            var content = new FormUrlEncodedContent(new[]
+            var fields = new List<KeyValuePair<string, string>>
             {
                 new KeyValuePair<string, string>("grant_type", "password"),
                 new KeyValuePair<string, string>("username", _username),
                 new KeyValuePair<string, string>("password", _password),
-            });
+            };
+            if (!string.IsNullOrEmpty(otp)) fields.Add(new KeyValuePair<string, string>("otp", otp));
             
             try
             {
-                var tokenResponse  = await _apiClient.PostAsync<TokenResponse>("/token", content);
-                _apiClient.AddOrUpdateHeader("Authorization", $"Bearer {tokenResponse.AccessToken}");
-            }
-            catch (HttpRequestException ex)
-            {                
-                throw new InvalidOperationException("Failed to authenticate with OAuth.", ex);
+                using (var content = new FormUrlEncodedContent(fields))
+                {
+                    var tokenResponse = await _apiClient.PostAsync<TokenResponse>("/token", content).ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(tokenResponse?.AccessToken))
+                        throw new InvalidOperationException("The authentication response did not include an access token.");
+                    _apiClient.AddOrUpdateHeader("Authorization", $"Bearer {tokenResponse.AccessToken}");
+                }
             }
             catch (JsonException ex)
             {                
@@ -60,15 +64,6 @@ namespace TagShelf.Alfred.ApiWrapper.Authentication
         {
             [JsonProperty("access_token")]
             public string AccessToken { get; set; }
-
-            [JsonProperty("token_type")]
-            public string TokenType { get; set; }
-
-            [JsonProperty("expires_in")]
-            public int ExpiresIn { get; set; }
-
-            [JsonProperty("userName")]
-            public string UserName { get; set; }
-        }        
+        }
     }
 }

@@ -6,6 +6,27 @@ namespace TagShelf.Alfred.ApiWrapper.Domains.Job.Results
 {
     public class JobFileDetail
     {
+        [JsonProperty("content_type")]
+        public string ContentType { get; set; }
+
+        [JsonProperty("group_role")]
+        public string GroupRole { get; set; }
+
+        [JsonProperty("group_id")]
+        public Guid? GroupId { get; set; }
+
+        [JsonProperty("parent_id")]
+        public Guid? ParentId { get; set; }
+
+        [JsonProperty("is_reextracting")]
+        public bool IsReextracting { get; set; }
+
+        [JsonProperty("is_processing_unit")]
+        public bool IsProcessingUnit { get; set; }
+
+        [JsonProperty("is_result_ready")]
+        public bool IsResultReady { get; set; }
+
         [JsonProperty("id")]
         public Guid FileId { get; set; }
 

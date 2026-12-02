@@ -25,6 +25,8 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
         /// <summary>The related job identifier, when present.</summary>
         public string JobId { get; }
 
+        public string FileId => (string)Payload["file_id"];
+
         /// <summary>The full, raw event payload as a <see cref="JObject"/>. Never <c>null</c>.</summary>
         public JObject Payload { get; }
 
