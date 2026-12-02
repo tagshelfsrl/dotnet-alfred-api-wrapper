@@ -4,12 +4,11 @@ The SDK connects to the real-time server separately from the REST API. Use your 
 
 ```csharp
 using TagShelf.Alfred.ApiWrapper.Core;
-using TagShelf.Alfred.ApiWrapper.Enumerations;
 using TagShelf.Alfred.ApiWrapper.RealTime;
 
 var key = Environment.GetEnvironmentVariable("ALFRED_API_KEY")
     ?? throw new InvalidOperationException("Set ALFRED_API_KEY first.");
-using var socket = AlfredFactory.CreateRealTimeClient(key, EnvironmentType.Staging);
+using var socket = AlfredFactory.CreateRealTimeClient(key);
 socket.Error += (_, reason) => Console.Error.WriteLine(reason);
 socket.OnJobEvent(evt => Console.WriteLine($"Job {evt.JobId}: {evt.EventName}"));
 socket.On(RealTimeChannels.FileEvent, FileEventNames.FileDone,
@@ -19,7 +18,7 @@ try { Console.ReadLine(); } // Keep this example listening until Enter.
 finally { await socket.DisconnectAsync(); }
 ```
 
-Use the **same environment** for the REST client and the socket. The default Socket.IO path is `/socket.io/`, Engine.IO v4, WebSocket transport. Production uses `sockets.tagshelf.io`; staging uses `sockets.tagshelf.dev`. Override `RealTimeOptions.RealTimeUrl` only for a trusted self-hosted service or local testing. The handshake sends the credential as the `apiKey` query parameter; make sure proxies and logs redact it.
+The SDK connects to `sockets.tagshelf.io` over WebSocket using the Socket.IO path `/socket.io/` (Engine.IO v4). The handshake includes your key in the `apiKey` query parameter; redact it from proxy and application logs.
 
 `OnJobEvent` and `OnFileEvent` receive a whole stream. `On(channel, eventName, handler)` filters on the payload's `event_name`. Use `On(channel, handler)` for custom channels, including `RealTimeChannels.BulkTaskEvent`. A channel or event-name constant does not guarantee the server emits that event in every deployment. `Payload` retains additional fields; `GetData<T>()` maps the payload to your own type using Newtonsoft.Json attributes.
 

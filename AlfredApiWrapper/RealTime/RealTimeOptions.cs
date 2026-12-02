@@ -7,8 +7,7 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
     public class RealTimeOptions
     {
         /// <summary>
-        /// Overrides the real-time server URL. When <c>null</c> or empty, the URL is derived
-        /// from the environment (production: <c>https://sockets.tagshelf.io</c>; staging: <c>https://sockets.tagshelf.dev</c>).
+        /// Overrides the real-time server URL. Leave unset to use the default endpoint.
         /// </summary>
         public string RealTimeUrl { get; set; }
 
