@@ -11,9 +11,8 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
     /// <summary>
     /// A standalone client for consuming Alfred real-time events over Socket.IO.
     /// <para>
-    /// The client authenticates with an API key (passed as the <c>apiKey</c> query parameter, matching the
-    /// server contract), forces the WebSocket transport (the default polling/auto-upgrade transport hangs
-    /// against the Alfred socket server), and surfaces events through channel- and event-name-based handlers.
+    /// The client connects to the real-time server over WebSocket using your API key.
+    /// Subscribe to a channel or filter by event name.
     /// </para>
     /// </summary>
     public class AlfredRealTimeClient : IAlfredRealTimeClient
@@ -65,8 +64,6 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
             _socket = new SocketIOClient.SocketIO(Url, new SocketIOOptions
             {
                 Query = new[] { new KeyValuePair<string, string>("apiKey", Uri.EscapeDataString(apiKey)) },
-                // WebSocket is REQUIRED: the default polling + auto-upgrade transport hangs silently
-                // against the Alfred socket server (no sticky sessions behind the load balancer).
                 Transport = TransportProtocol.WebSocket,
                 Reconnection = _options.Reconnection,
                 ReconnectionAttempts = _options.Reconnection ? _options.ReconnectionAttempts : 0,

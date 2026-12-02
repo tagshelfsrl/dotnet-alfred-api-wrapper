@@ -1,6 +1,6 @@
 # Real-time events
 
-REST and real-time are separate connections. `alfred-sockets` checks the API key and joins the connection to the authenticated company's room. It emits a Socket.IO event named for the channel, with the event payload as its argument. Unlike an HTTP webhook delivery, there is no outer `event` envelope to unwrap.
+The SDK connects to the real-time server separately from the REST API. Use your API key to receive events for your company. Each Socket.IO event is named for its channel and carries the payload directly, without the outer `event` field used in HTTP webhooks.
 
 ```csharp
 using TagShelf.Alfred.ApiWrapper.Core;
