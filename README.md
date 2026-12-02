@@ -43,7 +43,7 @@ After processing finishes, call `await alfred.DataPoint.GetValuesAsync(file.File
 
 | Task | Guide |
 | --- | --- |
-| Choose an environment, API key, OAuth or HMAC; handle rate limits | [Authentication and errors](https://github.com/tagshelfsrl/dotnet-alfred-api-wrapper/blob/master/docs/authentication.md) |
+| Authenticate with an API key, OAuth or HMAC; handle rate limits | [Authentication and errors](https://github.com/tagshelfsrl/dotnet-alfred-api-wrapper/blob/master/docs/authentication.md) |
 | Read job summaries or full views, page results, download files and query data points | [REST workflows](https://github.com/tagshelfsrl/dotnet-alfred-api-wrapper/blob/master/docs/rest.md) |
 | Classify text or a file with caller-supplied criteria | [Standalone classification](https://github.com/tagshelfsrl/dotnet-alfred-api-wrapper/blob/master/docs/classification.md) |
 | Receive job and file updates; handle reconnects and missed events | [Real-time events](https://github.com/tagshelfsrl/dotnet-alfred-api-wrapper/blob/master/docs/realtime.md) |
@@ -56,6 +56,6 @@ dotnet test AlfredApiWrapperTests -c Release --collect:"XPlat Code Coverage"
 dotnet pack AlfredApiWrapper -c Release --no-build
 ```
 
-The test project targets .NET 8. Tests use canned HTTP responses and a loopback Socket.IO protocol fixture: no API keys, live tenant, or database required. `AlfredApiWrapperTestApp` is a separate, read-only identity example that references the local project. To check a staging key, set `ALFRED_API_KEY` for that process and run `dotnet run --project AlfredApiWrapperTestApp -- --staging`.
+The test project targets .NET 8. Tests use canned HTTP responses and a loopback Socket.IO protocol fixture: no API keys, live tenant, or database required. To check which account your API key belongs to, set `ALFRED_API_KEY` and run the read-only example with `dotnet run --project AlfredApiWrapperTestApp`.
 
 Contributions target `development`. Releases follow the repository's promotion and tag workflows; do not bump the package version on a feature branch. Licensed under the [MIT license](https://github.com/tagshelfsrl/dotnet-alfred-api-wrapper/blob/master/LICENSE).
