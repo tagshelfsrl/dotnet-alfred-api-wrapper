@@ -8,6 +8,7 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
     {
         /// <summary>
         /// Overrides the real-time server URL. Leave unset to use the default endpoint.
+        /// Use only a trusted HTTPS endpoint: it receives your API key in the handshake query string.
         /// </summary>
         public string RealTimeUrl { get; set; }
 

@@ -18,7 +18,9 @@ try { Console.ReadLine(); } // Keep this example listening until Enter.
 finally { await socket.DisconnectAsync(); }
 ```
 
-The SDK connects to `sockets.tagshelf.io` over WebSocket using the Socket.IO path `/socket.io/` (Engine.IO v4). The handshake includes your key in the `apiKey` query parameter; redact it from proxy and application logs.
+The SDK connects to `sockets.tagshelf.io` over WebSocket using the Socket.IO path `/socket.io/` (Engine.IO v4).
+
+Leave `RealTimeOptions.RealTimeUrl` unset unless you need a custom endpoint. If you override it, use only an HTTPS endpoint you trust to receive your API key. The client sends the key to that endpoint in the `apiKey` query parameter during the handshake. Never use a URL supplied by an end user, and redact `apiKey` from proxy and application logs.
 
 `OnJobEvent` and `OnFileEvent` receive a whole stream. `On(channel, eventName, handler)` filters on the payload's `event_name`. Use `On(channel, handler)` for custom channels, including `RealTimeChannels.BulkTaskEvent`. A channel or event-name constant does not guarantee the server emits that event in every deployment. `Payload` retains additional fields; `GetData<T>()` maps the payload to your own type using Newtonsoft.Json attributes.
 
