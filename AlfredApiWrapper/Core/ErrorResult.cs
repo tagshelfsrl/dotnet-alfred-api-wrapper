@@ -10,6 +10,9 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         [JsonProperty("error")]
         public string Error { get; set; }
 
+        [JsonProperty("error_description")]
+        private string OAuthDescription { set => Message = value; }
+
         [JsonProperty("message")]
         public string Message { get; set; }
     }

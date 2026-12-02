@@ -10,6 +10,8 @@ namespace AlfredApiWrapper.Domains.File.Requests
         public Guid SessionId { get; set; }
         public string Metadata { get; set; }
 
+        public string Channel { get; set; }
+
         /// <summary>
         /// Optional MIME content type for the file being uploaded (e.g. "application/pdf").
         /// When not provided, the type is inferred from <see cref="FileName"/>'s extension;

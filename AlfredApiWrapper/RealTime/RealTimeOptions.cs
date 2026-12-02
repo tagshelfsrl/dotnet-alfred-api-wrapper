@@ -8,7 +8,7 @@ namespace TagShelf.Alfred.ApiWrapper.RealTime
     {
         /// <summary>
         /// Overrides the real-time server URL. When <c>null</c> or empty, the URL is derived
-        /// from the environment (currently <c>https://sockets.tagshelf.io</c> for all environments).
+        /// from the environment (production: <c>https://sockets.tagshelf.io</c>; staging: <c>https://sockets.tagshelf.dev</c>).
         /// </summary>
         public string RealTimeUrl { get; set; }
 
