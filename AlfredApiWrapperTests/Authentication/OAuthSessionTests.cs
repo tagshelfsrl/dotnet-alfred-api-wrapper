@@ -26,6 +26,9 @@ internal sealed class ScriptedAlfred : HttpMessageHandler
     public TimeSpan TokenDelay { get; set; } = TimeSpan.Zero;
     /// <summary>Mimics HttpClient on .NET Framework, which disposes the request content after sending it.</summary>
     public bool DisposeContentAfterSend { get; set; }
+    /// <summary>When set, 401 answers carry this body, and the server notes whether it was read before the second sign-in.</summary>
+    public TrackingContent? Tracker { get; set; }
+    public bool TrackerReadBeforeSecondToken { get; private set; }
 
     public IEnumerable<Call> ApiCalls => Calls.Where(c => !c.Path.EndsWith("/token", StringComparison.OrdinalIgnoreCase));
 
@@ -44,6 +47,7 @@ internal sealed class ScriptedAlfred : HttpMessageHandler
                 Calls.Add(call);
                 if (TokenEndpointFails) return Respond(HttpStatusCode.BadRequest, """{"error":"invalid_grant"}""");
                 token = $"token-{++TokenCalls}";
+                if (TokenCalls == 2 && Tracker != null) TrackerReadBeforeSecondToken = Tracker.WasRead;
                 if (!TokenIssuesInvalidTokens) ValidTokens.Add(token);
             }
             return Respond(HttpStatusCode.OK, $$"""{"access_token":"{{token}}","token_type":"bearer","expires_in":{{ExpiresIn}}}""");
@@ -54,11 +58,23 @@ internal sealed class ScriptedAlfred : HttpMessageHandler
             Calls.Add(call);
             valid = call.Authorization != null && ValidTokens.Contains(call.Authorization.Replace("Bearer ", ""));
         }
-        return valid ? Respond(HttpStatusCode.OK, """{"ok":true}""") : Respond(HttpStatusCode.Unauthorized, "");
+        if (valid) return Respond(HttpStatusCode.OK, """{"ok":true}""");
+        return Tracker != null ? new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = Tracker } : Respond(HttpStatusCode.Unauthorized, "");
     }
 
     private static HttpResponseMessage Respond(HttpStatusCode status, string json) =>
         new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+}
+
+internal sealed class TrackingContent : HttpContent
+{
+    public bool WasRead { get; private set; }
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+    {
+        WasRead = true;
+        return stream.WriteAsync(Encoding.UTF8.GetBytes("unauthorized")).AsTask();
+    }
+    protected override bool TryComputeLength(out long length) { length = 12; return true; }
 }
 
 public class OAuthSessionTests
@@ -238,6 +254,21 @@ public class OAuthSessionTests
         var calls = server.ApiCalls.ToList();
         Assert.Equal(2, calls.Count);
         Assert.Contains("FILE-CONTENT-123", calls[1].Body);
+    }
+
+    [Fact]
+    public async Task RejectedDownload_ReadsTheErrorBodyBeforeSigningIn()
+    {
+        var server = new ScriptedAlfred();
+        var (alfred, _, _) = await StartAsync(server);
+        using var _a = alfred;
+        server.ValidTokens.Clear();
+        server.Tracker = new TrackingContent();
+
+        using var result = await alfred.File.DownloadAsync(Guid.NewGuid());
+
+        Assert.Equal(2, server.TokenCalls);
+        Assert.True(server.TrackerReadBeforeSecondToken);
     }
 
     [Fact]

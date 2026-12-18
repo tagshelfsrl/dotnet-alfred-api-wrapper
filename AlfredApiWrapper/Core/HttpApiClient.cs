@@ -118,6 +118,20 @@ namespace TagShelf.Alfred.ApiWrapper.Core
                 return response;
             }
 
+            // A streaming response keeps its connection until the body is read. Read the (small) error body now so
+            // the connection is free for the sign-in, and the response can still be returned if the sign-in fails.
+            if (response.Content != null)
+            {
+                try
+                {
+                    await response.Content.LoadIntoBufferAsync().ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Keep going with what was received.
+                }
+            }
+
             try
             {
                 if (!await session.RefreshAfterRejectionAsync(token).ConfigureAwait(false))
