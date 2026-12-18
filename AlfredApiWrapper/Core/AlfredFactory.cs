@@ -17,9 +17,23 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         /// <param name="password">User's password for OAuth authentication.</param>
         /// <param name="environment">The target environment for the API client. Defaults to Production.</param>
         /// <returns>A task that represents the asynchronous operation. The task result contains the initialized Alfred instance.</returns>
+        /// <remarks>
+        /// The token is short-lived. The client remembers when it expires and signs in again by itself, shortly
+        /// before that and whenever a request is refused with 401 (the request is then sent once more). The password is
+        /// kept in memory only and is never logged.
+        /// </remarks>
         public static Task<Alfred> CreateWithOAuthAsync(string username, string password, EnvironmentType environment = EnvironmentType.Production) =>
             CreateWithOAuthAsync(username, password, null, environment);
 
+        /// <summary>
+        /// Creates an Alfred instance using OAuth authentication with provided user credentials and a one-time code
+        /// for an account with two-factor sign-in.
+        /// </summary>
+        /// <remarks>
+        /// The token is short-lived. A one-time code can be used only once, so the SDK cannot sign in again by itself
+        /// when the token expires: requests then fail with a 401 <see cref="ApiException"/> and the caller must create
+        /// a new client with a fresh code. For long-lived processes use an API key.
+        /// </remarks>
         public static Task<Alfred> CreateWithOAuthAsync(string username, string password, string otp, EnvironmentType environment = EnvironmentType.Production) =>
             AuthenticateAsync(new Alfred(environment), username, password, otp);
 
@@ -27,7 +41,19 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         {
             try
             {
-                await new OAuthAuthentication(username, password, alfred.ApiClient).AuthenticateAsync(otp).ConfigureAwait(false);
+                var authentication = new OAuthAuthentication(username, password, alfred.ApiClient);
+                if (string.IsNullOrEmpty(otp))
+                {
+                    // Password sign-in: the client keeps itself signed in (see OAuthSession).
+                    var session = new OAuthSession(authentication);
+                    await session.StartAsync().ConfigureAwait(false);
+                    alfred.ApiClient.Session = session;
+                }
+                else
+                {
+                    // A one-time code works once, so the SDK cannot sign in again by itself with it.
+                    await authentication.AuthenticateAsync(otp).ConfigureAwait(false);
+                }
                 return alfred;
             }
             catch
