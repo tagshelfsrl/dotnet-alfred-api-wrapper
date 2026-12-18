@@ -24,12 +24,15 @@ internal sealed class ScriptedAlfred : HttpMessageHandler
     public bool TokenEndpointFails { get; set; }
     public bool TokenIssuesInvalidTokens { get; set; }
     public TimeSpan TokenDelay { get; set; } = TimeSpan.Zero;
+    /// <summary>Mimics HttpClient on .NET Framework, which disposes the request content after sending it.</summary>
+    public bool DisposeContentAfterSend { get; set; }
 
     public IEnumerable<Call> ApiCalls => Calls.Where(c => !c.Path.EndsWith("/token", StringComparison.OrdinalIgnoreCase));
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync();
+        if (DisposeContentAfterSend) request.Content?.Dispose();
         var path = request.RequestUri!.AbsolutePath;
         var call = new Call(path, request.Headers.Authorization?.ToString(), body);
         if (path.EndsWith("/token", StringComparison.OrdinalIgnoreCase))
@@ -218,6 +221,22 @@ public class OAuthSessionTests
         var calls = server.ApiCalls.ToList();
         Assert.Equal(2, calls.Count);
         Assert.Contains("FILE-CONTENT-123", calls[0].Body);
+        Assert.Contains("FILE-CONTENT-123", calls[1].Body);
+    }
+
+    [Fact]
+    public async Task SeekableUpload_SurvivesHttpClientDisposingTheContent()
+    {
+        var server = new ScriptedAlfred { DisposeContentAfterSend = true };
+        var (alfred, _, _) = await StartAsync(server);
+        using var _a = alfred;
+        server.ValidTokens.Clear();
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("FILE-CONTENT-123"));
+
+        await alfred.File.UploadFileAsync(new UploadFileRequest { FileStream = stream, FileName = "a.txt", SessionId = Guid.NewGuid() });
+
+        var calls = server.ApiCalls.ToList();
+        Assert.Equal(2, calls.Count);
         Assert.Contains("FILE-CONTENT-123", calls[1].Body);
     }
 

@@ -380,7 +380,11 @@ namespace TagShelf.Alfred.ApiWrapper.Core
                 }
                 else if (content is ApiRequest.RepeatableFileForm)
                 {
-                    reusable = content;
+                    // HttpClient on .NET Framework disposes the request content once it has been sent, which would
+                    // close the form and the caller's stream before the resend. The shield ignores that disposal;
+                    // the caller still disposes the real form when its call ends.
+                    reusable = new DisposalShield(content);
+                    request.Content = reusable;
                 }
                 else if (content != null)
                 {
@@ -427,6 +431,41 @@ namespace TagShelf.Alfred.ApiWrapper.Core
                     retry.Content = _reusable;
                 }
                 return retry;
+            }
+        }
+
+        /// <summary>
+        /// Sends another content exactly as it is, but ignores being disposed, so the content survives a send and can
+        /// be sent again.
+        /// </summary>
+        private sealed class DisposalShield : HttpContent
+        {
+            private readonly HttpContent _inner;
+
+            internal DisposalShield(HttpContent inner)
+            {
+                _inner = inner;
+                foreach (var header in inner.Headers)
+                {
+                    if (!string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Headers.TryAddWithoutValidation(header.Key, header.Value);
+                    }
+                }
+            }
+
+            protected override Task SerializeToStreamAsync(System.IO.Stream stream, TransportContext context) => _inner.CopyToAsync(stream);
+
+            // Disposing is ignored on purpose (see the summary); the owner of the inner content disposes it.
+            protected override void Dispose(bool disposing)
+            {
+            }
+
+            protected override bool TryComputeLength(out long length)
+            {
+                var known = _inner.Headers.ContentLength;
+                length = known ?? 0;
+                return known.HasValue;
             }
         }
     }
