@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using TagShelf.Alfred.ApiWrapper.Authentication;
 
 namespace TagShelf.Alfred.ApiWrapper.Core
 {
@@ -68,20 +71,97 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         internal Func<HttpRequestMessage, Task> RequestSigner { get; set; }
 
         /// <summary>
-        /// Resolves the request's URI against the base address, as HttpClient would, then applies the
-        /// <see cref="RequestSigner"/> when one is set.
+        /// Keeps a username-and-password session alive: signs in again shortly before the token expires and when
+        /// a request is refused with 401. <c>null</c> (the default, and always the case for API key and HMAC
+        /// clients) leaves every request exactly as the caller built it.
         /// </summary>
-        private async Task PrepareAsync(HttpRequestMessage request)
+        internal OAuthSession Session { get; set; }
+
+        /// <summary>
+        /// Resolves the request's URI against the base address, as HttpClient would, then applies the
+        /// <see cref="RequestSigner"/> when one is set. With a <see cref="Session"/>, first makes sure the token is
+        /// fresh and stamps it on the request.
+        /// </summary>
+        /// <returns>The bearer token the request carries, or <c>null</c> when it carries none from a session.</returns>
+        private async Task<string> PrepareAsync(HttpRequestMessage request, OAuthSession session = null)
         {
+            string token = null;
+            if (session != null)
+            {
+                token = await session.GetFreshTokenAsync().ConfigureAwait(false);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
             if (RequestSigner == null)
             {
-                return;
+                return token;
             }
             if (!request.RequestUri.IsAbsoluteUri && _httpClient.BaseAddress != null)
             {
                 request.RequestUri = new Uri(_httpClient.BaseAddress, request.RequestUri);
             }
             await RequestSigner(request).ConfigureAwait(false);
+            return token;
+        }
+
+        /// <summary>
+        /// Sends a request. When the client has a session and the answer is 401, signs in again and sends the request
+        /// one more time (never more). A request whose body cannot be sent twice is not resent: its 401 is returned.
+        /// </summary>
+        private async Task<HttpResponseMessage> SendWithSessionAsync(HttpRequestMessage request, HttpCompletionOption completion, bool authenticated)
+        {
+            var session = authenticated ? Session : null;
+            var replay = session == null ? null : await RequestReplay.CaptureAsync(request).ConfigureAwait(false);
+            var token = await PrepareAsync(request, session).ConfigureAwait(false);
+            var response = await _httpClient.SendAsync(request, completion).ConfigureAwait(false);
+            if (session == null || replay == null || response.StatusCode != HttpStatusCode.Unauthorized)
+            {
+                return response;
+            }
+
+            // A streaming response keeps its connection until the body is read. Read the (small) error body now so
+            // the connection is free for the sign-in, and the response can still be returned if the sign-in fails.
+            if (response.Content != null)
+            {
+                try
+                {
+                    await response.Content.LoadIntoBufferAsync().ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Keep going with what was received.
+                }
+            }
+
+            try
+            {
+                if (!await session.RefreshAfterRejectionAsync(token).ConfigureAwait(false))
+                {
+                    return response;
+                }
+            }
+            catch (Exception)
+            {
+                // The new sign-in failed; the caller gets the 401 the request actually received.
+                return response;
+            }
+
+            var retry = replay.Build();
+            if (retry == null)
+            {
+                return response;
+            }
+            try
+            {
+                await PrepareAsync(retry, session).ConfigureAwait(false);
+                var second = await _httpClient.SendAsync(retry, completion).ConfigureAwait(false);
+                response.Dispose();
+                return second;
+            }
+            catch (ObjectDisposedException)
+            {
+                // The upload source was closed by the first attempt: surface the original 401.
+                return response;
+            }
         }
 
         /// <summary>
@@ -115,6 +195,17 @@ namespace TagShelf.Alfred.ApiWrapper.Core
             };
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             return SendAsync<TResult>(request);
+        }
+
+        /// <summary>
+        /// Posts to the token endpoint. The request neither waits for nor triggers a session sign-in, because it is
+        /// the sign-in.
+        /// </summary>
+        internal Task<TResult> PostTokenAsync<TResult>(string uri, HttpContent content)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            return SendAsync<TResult>(request, false);
         }
 
         /// <summary>
@@ -172,8 +263,7 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         {
             var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*")); // Accept any content type
-            await PrepareAsync(request).ConfigureAwait(false);
-            var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            var response = await SendWithSessionAsync(request, HttpCompletionOption.ResponseHeadersRead, true).ConfigureAwait(false);
             try
             {
                 response.EnsureSuccessStatusCode();
@@ -204,14 +294,13 @@ namespace TagShelf.Alfred.ApiWrapper.Core
         /// <param name="request">The HTTP request message to send.</param>
         /// <returns>A task that represents the asynchronous operation, containing the deserialized response.</returns>
         /// <exception cref="ApiException">Thrown when the response indicates an error.</exception>
-        private async Task<TResult> SendAsync<TResult>(HttpRequestMessage request)
+        private async Task<TResult> SendAsync<TResult>(HttpRequestMessage request, bool authenticated = true)
         {
             var originalContent = request.Content;
             HttpResponseMessage response = null;
             try
             {
-                await PrepareAsync(request).ConfigureAwait(false);
-                response = await _httpClient.SendAsync(request).ConfigureAwait(false);
+                response = await SendWithSessionAsync(request, HttpCompletionOption.ResponseContentRead, authenticated).ConfigureAwait(false);
                 var body = await ReadResponseBodyAsync(response.Content).ConfigureAwait(false);
 
                 if (response.IsSuccessStatusCode)
@@ -272,6 +361,126 @@ namespace TagShelf.Alfred.ApiWrapper.Core
             }
 
             return new ErrorResult { Message = body };
+        }
+
+        /// <summary>
+        /// What is needed to send a request a second time: the method, address and headers, and a body that can be
+        /// sent again. Captured before the first send; absent (<c>null</c>) when the body cannot be sent again.
+        /// </summary>
+        private sealed class RequestReplay
+        {
+            private readonly List<KeyValuePair<string, IEnumerable<string>>> _headers = new List<KeyValuePair<string, IEnumerable<string>>>();
+            private HttpMethod _method;
+            private Uri _uri;
+            private Version _version;
+            private HttpContent _original;
+            private byte[] _bytes;
+            private HttpContent _reusable;
+
+            /// <summary>
+            /// Bodies the SDK builds are of three kinds: none (GET, DELETE), in-memory text or bytes (JSON, forms), and
+            /// a multipart file form. Text and bytes are copied; a file form is sent again only when its stream can be
+            /// rewound (<see cref="ApiRequest.RepeatableFileForm"/>). Anything else (a non-seekable upload stream) is
+            /// not replayable, so the 401 is surfaced instead of sending an empty or partial body.
+            /// </summary>
+            internal static async Task<RequestReplay> CaptureAsync(HttpRequestMessage request)
+            {
+                var content = request.Content;
+                byte[] bytes = null;
+                HttpContent reusable = null;
+                if (content is ByteArrayContent)
+                {
+                    bytes = await content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                }
+                else if (content is ApiRequest.RepeatableFileForm)
+                {
+                    // HttpClient on .NET Framework disposes the request content once it has been sent, which would
+                    // close the form and the caller's stream before the resend. The shield ignores that disposal;
+                    // the caller still disposes the real form when its call ends.
+                    reusable = new DisposalShield(content);
+                    request.Content = reusable;
+                }
+                else if (content != null)
+                {
+                    return null;
+                }
+
+                var replay = new RequestReplay
+                {
+                    _method = request.Method,
+                    _uri = request.RequestUri,
+                    _version = request.Version,
+                    _original = content,
+                    _bytes = bytes,
+                    _reusable = reusable
+                };
+                foreach (var header in request.Headers)
+                {
+                    replay._headers.Add(new KeyValuePair<string, IEnumerable<string>>(header.Key, new List<string>(header.Value)));
+                }
+                return replay;
+            }
+
+            internal HttpRequestMessage Build()
+            {
+                var retry = new HttpRequestMessage(_method, _uri) { Version = _version };
+                foreach (var header in _headers)
+                {
+                    retry.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+                if (_bytes != null)
+                {
+                    var copy = new ByteArrayContent(_bytes);
+                    foreach (var header in _original.Headers)
+                    {
+                        if (!string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                        {
+                            copy.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                        }
+                    }
+                    retry.Content = copy;
+                }
+                else if (_reusable != null)
+                {
+                    retry.Content = _reusable;
+                }
+                return retry;
+            }
+        }
+
+        /// <summary>
+        /// Sends another content exactly as it is, but ignores being disposed, so the content survives a send and can
+        /// be sent again.
+        /// </summary>
+        private sealed class DisposalShield : HttpContent
+        {
+            private readonly HttpContent _inner;
+
+            internal DisposalShield(HttpContent inner)
+            {
+                _inner = inner;
+                foreach (var header in inner.Headers)
+                {
+                    if (!string.Equals(header.Key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Headers.TryAddWithoutValidation(header.Key, header.Value);
+                    }
+                }
+            }
+
+            protected override Task SerializeToStreamAsync(System.IO.Stream stream, TransportContext context) => _inner.CopyToAsync(stream);
+
+            // Disposing is ignored on purpose (see the summary); the owner of the inner content disposes it.
+            protected override void Dispose(bool disposing)
+            {
+            }
+
+            protected override bool TryComputeLength(out long length)
+            {
+                var known = _inner.Headers.ContentLength;
+                length = known ?? 0;
+                return known.HasValue;
+            }
         }
     }
 }
