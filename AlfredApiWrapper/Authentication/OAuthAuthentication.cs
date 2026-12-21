@@ -36,6 +36,15 @@ namespace TagShelf.Alfred.ApiWrapper.Authentication
 
         public async Task AuthenticateAsync(string otp)
         {
+            var tokenResponse = await ExchangeAsync(otp).ConfigureAwait(false);
+            _apiClient.AddOrUpdateHeader("Authorization", $"Bearer {tokenResponse.AccessToken}");
+        }
+
+        /// <summary>
+        /// Exchanges the credentials for a token at the token endpoint. Sets nothing on the client.
+        /// </summary>
+        internal async Task<TokenResponse> ExchangeAsync(string otp)
+        {
             var fields = new List<KeyValuePair<string, string>>
             {
                 new KeyValuePair<string, string>("grant_type", "password"),
@@ -43,27 +52,31 @@ namespace TagShelf.Alfred.ApiWrapper.Authentication
                 new KeyValuePair<string, string>("password", _password),
             };
             if (!string.IsNullOrEmpty(otp)) fields.Add(new KeyValuePair<string, string>("otp", otp));
-            
+
             try
             {
                 using (var content = new FormUrlEncodedContent(fields))
                 {
-                    var tokenResponse = await _apiClient.PostAsync<TokenResponse>("/token", content).ConfigureAwait(false);
+                    var tokenResponse = await _apiClient.PostTokenAsync<TokenResponse>("/token", content).ConfigureAwait(false);
                     if (string.IsNullOrWhiteSpace(tokenResponse?.AccessToken))
                         throw new InvalidOperationException("The authentication response did not include an access token.");
-                    _apiClient.AddOrUpdateHeader("Authorization", $"Bearer {tokenResponse.AccessToken}");
+                    return tokenResponse;
                 }
             }
             catch (JsonException ex)
-            {                
+            {
                 throw new InvalidOperationException("Error parsing the authentication response.", ex);
             }
         }
 
-        private class TokenResponse
+        internal class TokenResponse
         {
             [JsonProperty("access_token")]
             public string AccessToken { get; set; }
+
+            /// <summary>Lifetime of the token in seconds, as the token endpoint reports it; 0 when absent.</summary>
+            [JsonProperty("expires_in")]
+            public long ExpiresIn { get; set; }
         }
     }
 }
